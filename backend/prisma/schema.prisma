@@ -1,0 +1,175 @@
+// ---------------------------------------------------
+// ⚙️ Configuration de Prisma
+// ---------------------------------------------------
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------
+// 🧩 Définition des ENUMS
+// ---------------------------------------------------
+
+enum Role {
+  Admin
+  User
+}
+
+enum TypeTrajet {
+  Aller
+  Retour
+}
+
+enum Direction {
+  Aller
+  Retour
+  LesDeux
+}
+
+enum TypeContribution {
+  Ajout_Arret
+  Modification_Trajet
+  Signalement_Erreur
+}
+
+enum Statut {
+  En_attente
+  Validee
+  Rejetee
+}
+
+// ---------------------------------------------------
+// 🏙️ TABLE : Ville
+// ---------------------------------------------------
+model Ville {
+  idVille    Int       @id @default(autoincrement())
+  nomVille   String
+  codePostal String?
+  pays       String?
+
+  quartiers  Quartier[]
+  buses      Bus[]
+}
+
+// ---------------------------------------------------
+// 🏘️ TABLE : Quartier
+// ---------------------------------------------------
+model Quartier {
+  idQuartier  Int       @id @default(autoincrement())
+  nomQuartier String
+  villeRef    Int
+
+  ville       Ville     @relation(fields: [villeRef], references: [idVille])
+  arrets      ArretBus[]
+}
+
+// ---------------------------------------------------
+// 🚏 TABLE : ArretBus
+// ---------------------------------------------------
+model ArretBus {
+  idArret       Int          @id @default(autoincrement())
+  nomArret      String
+  latitude      Float?
+  longitude     Float?
+  quartierRef   Int
+
+  quartier      Quartier     @relation(fields: [quartierRef], references: [idQuartier])
+  arretTrajets  ArretTrajet[]
+  busesPrimus   Bus[]        @relation("BusPrimus")
+  busesTerminus Bus[]        @relation("BusTerminus")
+  historiquesDepart  HistoriqueRecherche[] @relation("HistoriqueDepart")
+  historiquesArrivee HistoriqueRecherche[] @relation("HistoriqueArrivee")
+}
+
+// ---------------------------------------------------
+// 🚌 TABLE : Bus
+// ---------------------------------------------------
+model Bus {
+  idBus      Int      @id @default(autoincrement())
+  numeroBus  Int
+  primusId   Int
+  terminusId Int
+  villeRef   Int
+
+  primus     ArretBus @relation("BusPrimus", fields: [primusId], references: [idArret])
+  terminus   ArretBus @relation("BusTerminus", fields: [terminusId], references: [idArret])
+  ville      Ville    @relation(fields: [villeRef], references: [idVille])
+  trajets    Trajet[]
+}
+
+// ---------------------------------------------------
+// 🛣️ TABLE : Trajet
+// ---------------------------------------------------
+model Trajet {
+  idTrajet     Int          @id @default(autoincrement())
+  busRef       Int
+  typeTrajet   TypeTrajet
+  description  String?
+
+  bus          Bus          @relation(fields: [busRef], references: [idBus])
+  arretTrajets ArretTrajet[]
+}
+
+// ---------------------------------------------------
+// ⏱️ TABLE : ArretTrajet
+// ---------------------------------------------------
+model ArretTrajet {
+  idArretTrajet Int        @id @default(autoincrement())
+  trajetRef     Int
+  arretRef      Int
+  ordrePassage  Int
+  direction     Direction
+
+  trajet        Trajet     @relation(fields: [trajetRef], references: [idTrajet])
+  arret         ArretBus   @relation(fields: [arretRef], references: [idArret])
+}
+
+// ---------------------------------------------------
+// 👤 TABLE : Utilisateur (Admin + Client)
+// ---------------------------------------------------
+model Utilisateur {
+  idUser        Int          @id @default(autoincrement())
+  nom           String
+  email         String       @unique
+  motDePasse    String
+  role          Role         @default(User)
+  reputation    Int          @default(0)
+
+  contributions Contribution[]
+  historiques   HistoriqueRecherche[]
+}
+
+// ---------------------------------------------------
+// 💬 TABLE : Contribution
+// ---------------------------------------------------
+model Contribution {
+  idContribution   Int              @id @default(autoincrement())
+  typeContribution TypeContribution
+  details          String?
+  utilisateurRef   Int
+  statut           Statut           @default(En_attente)
+  dateSoumission   DateTime         @default(now())
+  dateValidation   DateTime?
+
+  utilisateur      Utilisateur      @relation(fields: [utilisateurRef], references: [idUser])
+}
+
+// ---------------------------------------------------
+// 🕒 TABLE : HistoriqueRecherche
+// ---------------------------------------------------
+model HistoriqueRecherche {
+  idHistorique  Int       @id @default(autoincrement())
+  userRef       Int
+  departId      Int
+  arriveeId     Int
+  dateRecherche DateTime  @default(now())
+  resultat      String?
+
+  utilisateur   Utilisateur @relation(fields: [userRef], references: [idUser])
+  depart        ArretBus    @relation("HistoriqueDepart", fields: [departId], references: [idArret])
+  arrivee       ArretBus    @relation("HistoriqueArrivee", fields: [arriveeId], references: [idArret])
+}
